@@ -223,9 +223,11 @@ Automated regression tests check the prompt rules and preservation/rendering of 
 Claude Code example using mocked model output; they do not measure real model quality.
 
 The application creates and escapes Telegram HTML itself. Messages include a
-“Resmî sürüm notlarını aç” URL button; VS Code links open its public release page while
-the summary still uses the GitHub Markdown content. Missing or invalid HTTP(S) links result
-in no button, rather than an invented destination. Link previews are disabled.
+URL button displaying the full official release URL; VS Code links open its public release
+page while the summary still uses the GitHub Markdown content. Missing or invalid HTTP(S)
+links result in no button, rather than an invented destination. Link previews are disabled.
+External-link confirmation is controlled by the Telegram client, and cannot be disabled
+by the bot (see [Telegram URL buttons](https://core.telegram.org/constructor/keyboardButtonUrl)).
 
 Long summaries are split at section/item boundaries where possible, with numbered pages and
 repeated source/title headers. Oversized individual lines and code blocks are split without

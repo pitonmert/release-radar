@@ -177,7 +177,7 @@ def test_single_page_only_has_official_link(system):
     assert "Kısa özet." in text
     assert " · 1/" not in text
     assert keyboard == {"inline_keyboard": [[{
-        "text": "Resmî notları aç", "url": "https://example.com/release",
+        "text": "https://example.com/release", "url": "https://example.com/release",
     }]]}
 
 

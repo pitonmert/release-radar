@@ -91,7 +91,7 @@ def test_layout_and_source_metadata(source, title):
     assert "• Davranış değişikliği." in visible
     assert "".join(sum(parsed.codes, [])) == 'codex exec "örnek"'
     assert messages[0].reply_markup == {"inline_keyboard": [[{
-        "text": "Resmî sürüm notlarını aç", "url": "https://example.com/release",
+        "text": "https://example.com/release", "url": "https://example.com/release",
     }]]}
 
 

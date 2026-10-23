@@ -25,7 +25,7 @@ class Pager:
         return {"text": label, "callback_data": value}
 
     def official(self, release):
-        return ([{"text": "Resmî notları aç", "url": release["url"]}]
+        return ([{"text": release["url"], "url": release["url"]}]
                 if is_web_url(release["url"]) else [])
 
     def release_view(self, release_id, page):

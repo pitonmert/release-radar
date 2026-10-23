@@ -231,7 +231,7 @@ def build_messages(
     # Feeds occasionally omit links. Never invent a destination or pass an invalid button.
     markup = None
     if is_web_url(url):
-        markup = {"inline_keyboard": [[{"text": "Resmî sürüm notlarını aç", "url": url}]]}
+        markup = {"inline_keyboard": [[{"text": url, "url": url}]]}
     return [
         TelegramMessage(
             text=header + (f" · {i}/{len(pages)}" if len(pages) > 1 else "") + date_suffix
