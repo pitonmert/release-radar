@@ -11,3 +11,5 @@ data/
 tests/
 .pytest_cache
 .ruff_cache
+ios/
+*.p8

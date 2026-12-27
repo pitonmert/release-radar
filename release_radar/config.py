@@ -8,20 +8,20 @@ from dotenv import load_dotenv
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(BASE_DIR, "config.json")
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_SCAN_INTERVAL_SECONDS = 6 * 60 * 60
+DEFAULT_SCAN_INTERVAL_SECONDS = 60 * 60
 SCAN_INTERVAL_SECONDS = DEFAULT_SCAN_INTERVAL_SECONDS
 TELEGRAM_TOKEN = TELEGRAM_CHAT_ID = GEMINI_KEY = None
 
 
-def load_config():
+def load_config(*, telegram=True):
     global TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, GEMINI_KEY, SCAN_INTERVAL_SECONDS
     load_dotenv(os.path.join(BASE_DIR, ".env"))
     TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
     TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
     GEMINI_KEY = os.getenv("GEMINI_API_KEY")
-    if not all([TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, GEMINI_KEY]):
+    if not GEMINI_KEY or (telegram and not all([TELEGRAM_TOKEN, TELEGRAM_CHAT_ID])):
         logging.error("Missing .env configuration! Script stopped.")
-        exit(1)
+        raise SystemExit(1)
     SCAN_INTERVAL_SECONDS = int(os.getenv("SCAN_INTERVAL_SECONDS", DEFAULT_SCAN_INTERVAL_SECONDS))
 
 

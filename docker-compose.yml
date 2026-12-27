@@ -9,5 +9,6 @@ services:
     environment:
       - DB_PATH=/app/data/release_radar.db
     volumes:
+      - ${APNS_KEY_FILE:?Set APNS_KEY_FILE}:/run/secrets/apns.p8:ro
       - ./data:/app/data
       - ./config.json:/app/config.json:ro

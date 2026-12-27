@@ -9,6 +9,28 @@ DEFAULT_DB_PATH = os.path.join(BASE_DIR, "data", "release_radar.db")
 DB_PATH = os.environ.get("DB_PATH", DEFAULT_DB_PATH)
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS mobile_feed (
+    release_id TEXT PRIMARY KEY,
+    summary TEXT,
+    archived INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS devices (
+    key_id TEXT PRIMARY KEY,
+    public_key BLOB NOT NULL,
+    counter INTEGER NOT NULL DEFAULT 0,
+    token TEXT UNIQUE,
+    sources TEXT NOT NULL DEFAULT '[]'
+);
+CREATE TABLE IF NOT EXISTS challenges (
+    nonce TEXT PRIMARY KEY,
+    expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS deliveries (
+    release_id TEXT NOT NULL,
+    key_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    PRIMARY KEY(release_id, key_id)
+);
 CREATE TABLE IF NOT EXISTS seen_entries (
     source  TEXT NOT NULL,
     guid    TEXT NOT NULL,
@@ -56,7 +78,7 @@ CREATE TABLE IF NOT EXISTS summary_attempts (
 
 def get_connection(db_path=None):
     path = db_path or DB_PATH
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     conn = sqlite3.connect(path, timeout=10)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(SCHEMA)

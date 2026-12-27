@@ -3,3 +3,10 @@ feedparser
 google-genai
 python-dotenv
 beautifulsoup4
+fastapi
+uvicorn
+httpx[http2]
+cryptography>=44
+cbor2
+PyJWT
+pyOpenSSL

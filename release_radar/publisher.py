@@ -17,6 +17,7 @@ MAX_SUMMARY_ATTEMPTS = 3
 class Publisher:
     def __init__(self, pager, summarizer, model, *, allow_historical=False):
         self.pager = pager
+        self.sources = pager.sources
         self.summarizer = summarizer
         self.model = model
         self.attempted = set()
@@ -31,7 +32,7 @@ class Publisher:
         for (release_id,) in ids:
             with closing(db.get_connection(self.pager.db_path)) as conn:
                 release = db.get_release(conn, release_id)
-            if release["source"] in self.pager.sources:
+            if release["source"] in self.sources:
                 self.publish(release_id)
 
     def __call__(self, source, update):

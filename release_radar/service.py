@@ -1,17 +1,10 @@
-"""Coordinate scans, publishing, and the Telegram listener."""
+"""Coordinate release scans and start the mobile service."""
 
-from functools import partial
 import logging
-import os
-import signal
 import sys
-import threading
 
 from . import config as settings, database as db, feeds, summarizer as summaries, telegram
 from .messages import build_messages
-from .pagination import Pager
-from .publisher import Publisher
-from .telegram import TelegramClient
 
 logging.basicConfig(
     stream=sys.stdout,
@@ -43,7 +36,7 @@ def run_scan_cycle(
             for source_name in config:
                 db.ensure_source_started(conn, source_name)
         if publisher is not None:
-            publisher.pager.sources = set(config)
+            publisher.sources = set(config)
             publisher.retry_pending()
         for source_name, source_config in config.items():
             rss_url = source_config.get("rss")
@@ -135,45 +128,11 @@ def run_scan_cycle(
     logging.info("release-radar scan process completed.")
 
 
-_stop_event = threading.Event()
-
-
-def _handle_shutdown_signal(signum, frame):
-    logging.info(f"Received signal {signum}; stopping after the current cycle.")
-    _stop_event.set()
-
-
 def main():
-    settings.load_config()
-    signal.signal(signal.SIGTERM, _handle_shutdown_signal)
-    signal.signal(signal.SIGINT, _handle_shutdown_signal)
-    client = TelegramClient(settings.TELEGRAM_TOKEN, settings.TELEGRAM_CHAT_ID, _stop_event)
-    client.preflight()
-    config = settings.load_json_file(settings.CONFIG_FILE, {})
-    model = os.getenv("GEMINI_MODEL", settings.DEFAULT_MODEL)
-    pager = Pager(client, db.DB_PATH, config)
-    publisher = Publisher(pager, partial(summaries.process_ai, model=model), model)
+    from .mobile import serve
 
-    def scan_loop():
-        while not _stop_event.is_set():
-            try:
-                run_scan_cycle(publisher=publisher)
-            except Exception:
-                logging.exception("Unhandled scan failure; will retry next interval.")
-            _stop_event.wait(settings.SCAN_INTERVAL_SECONDS)
-
-    with client.poll_lock():
-        # A conflict is fatal; never delete webhooks or drop pending updates.
-        pager.poll_once(timeout=1)
-        scanner = threading.Thread(target=scan_loop, name="release-scanner", daemon=True)
-        scanner.start()
-        logging.info("release-radar interactive service started (model: %s).", model)
-        try:
-            pager.listen(_stop_event)
-        finally:
-            _stop_event.set()
-            scanner.join(timeout=60)
-    logging.info("release-radar service stopped.")
+    settings.load_config(telegram=False)
+    serve()
 
 
 if __name__ == "__main__":
