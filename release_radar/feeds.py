@@ -78,7 +78,7 @@ def entry_publication_date(entry):
         return None
 
 
-def collect_updates(feed, source_name, source_type, seen_guids):
+def collect_updates(feed, source_name, source_type, seen_guids, *, expired=None):
     """Return new parsed releases and intentionally skipped IDs."""
     current_source_updates = []
     skipped_guids = []
@@ -100,6 +100,10 @@ def collect_updates(feed, source_name, source_type, seen_guids):
             continue
 
         if guid in seen_guids:
+            continue
+
+        if expired and expired(entry):
+            skipped_guids.append(guid)
             continue
 
         entry_link = entry.get("link", "")

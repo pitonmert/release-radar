@@ -37,11 +37,14 @@ def run_scan_cycle(
         logging.error("config.json is empty or unreadable; skipping this scan cycle.")
         return
 
-    if publisher is not None:
-        publisher.retry_pending()
-
     conn = db.get_connection(db_path=db_path)
     try:
+        if initialize_empty:
+            for source_name in config:
+                db.ensure_source_started(conn, source_name)
+        if publisher is not None:
+            publisher.pager.sources = set(config)
+            publisher.retry_pending()
         for source_name, source_config in config.items():
             rss_url = source_config.get("rss")
             source_type = source_config.get("type")
@@ -72,10 +75,15 @@ def run_scan_cycle(
                     db.mark_seen(conn, source_name, initial_guids)
                     continue
 
+                def expired(entry):
+                    published = feeds.entry_publication_date(entry)
+                    updated = feeds.entry_publication_date({"published_parsed": entry.get("updated_parsed")})
+                    return db.is_historical(conn, source_name, published or updated)
+
                 current_source_updates, skipped_guids = feeds.collect_updates(
                     feed, source_name, source_type, seen_guids,
+                    expired=expired if initialize_empty else None,
                 )
-
                 if not current_source_updates and not skipped_guids:
                     logging.info(f"{source_name}: No new updates.")
                     continue

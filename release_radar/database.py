@@ -2,6 +2,7 @@ import os
 import sqlite3
 import json
 import uuid
+from datetime import date, datetime, timedelta, timezone
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB_PATH = os.path.join(BASE_DIR, "data", "release_radar.db")
@@ -35,6 +36,20 @@ CREATE TABLE IF NOT EXISTS bot_messages (
     message_id INTEGER NOT NULL,
     release_id TEXT,
     PRIMARY KEY(chat_id, message_id)
+);
+CREATE TABLE IF NOT EXISTS source_state (
+    source TEXT PRIMARY KEY,
+    started_on TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS suppressed_releases (
+    release_id TEXT PRIMARY KEY,
+    reason TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS summary_attempts (
+    release_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(release_id, model)
 );
 """
 
@@ -117,3 +132,32 @@ def mark_seen(conn, source, guids) -> None:
         [(source, g) for g in guids],
     )
     conn.commit()
+
+
+def ensure_source_started(conn, source):
+    # Upgrade existing databases without moving the boundary forward on restarts.
+    first = conn.execute("SELECT min(seen_at) FROM seen_entries WHERE source=?", (source,)).fetchone()[0]
+    started_on = first[:10] if first else datetime.now(timezone.utc).date().isoformat()
+    conn.execute("INSERT OR IGNORE INTO source_state VALUES (?, ?)", (source, started_on))
+    conn.commit()
+    return conn.execute("SELECT started_on FROM source_state WHERE source=?", (source,)).fetchone()[0]
+
+
+def is_historical(conn, source, published_date, *, today=None):
+    if not published_date:
+        return False
+    try:
+        published = datetime.strptime(published_date, "%d.%m.%Y").date()
+    except (TypeError, ValueError):
+        return False
+    row = conn.execute("SELECT started_on FROM source_state WHERE source=?", (source,)).fetchone()
+    cutoff = (today or datetime.now(timezone.utc).date()) - timedelta(days=2)
+    return published < cutoff or bool(row and published < date.fromisoformat(row[0]))
+
+
+def suppress_release(conn, release, reason="Outside notification window"):
+    with conn:
+        conn.execute("INSERT OR IGNORE INTO suppressed_releases VALUES (?, ?)",
+                     (release["id"], reason))
+        conn.execute("INSERT OR IGNORE INTO seen_entries (source, guid) VALUES (?, ?)",
+                     (release["source"], release["guid"]))

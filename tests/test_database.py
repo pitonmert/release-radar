@@ -1,3 +1,4 @@
+import pytest
 from release_radar import database as db
 
 
@@ -49,4 +50,37 @@ def test_mark_seen_isolated_per_source(tmp_path):
     db.mark_seen(conn, "src-b", ["b1"])
     assert db.get_seen_guids(conn, "src-a") == {"a1"}
     assert db.get_seen_guids(conn, "src-b") == {"b1"}
+    conn.close()
+
+
+def test_source_start_is_inferred_once_from_history_and_survives_restart(tmp_path):
+    conn = _connect(tmp_path)
+    db.mark_seen(conn, "src", ["baseline"])
+    conn.execute("UPDATE seen_entries SET seen_at='2026-09-19 08:49:40'")
+    conn.commit()
+    assert db.ensure_source_started(conn, "src") == "2026-09-19"
+    assert db.is_historical(conn, "src", "14.07.2026")
+    assert not db.is_historical(conn, "src", "19.09.2026")
+    assert not db.is_historical(conn, "src", "24.10.2026")
+    assert not db.is_historical(conn, "src", None)
+    assert not db.is_historical(conn, "src", "invalid")
+    conn.execute("UPDATE seen_entries SET seen_at='2026-10-26 00:00:00'")
+    conn.commit()
+    conn.close()
+    conn = _connect(tmp_path)
+    assert db.ensure_source_started(conn, "src") == "2026-09-19"
+    conn.close()
+
+
+@pytest.fixture(autouse=True)
+def freeze_scan_date(monkeypatch):
+    from datetime import date
+    original = db.is_historical
+    monkeypatch.setattr(db, "is_historical", lambda *args, **kw: original(*args, today=kw.get("today", date(2026, 9, 19))))
+
+def test_recent_window(tmp_path):
+    from datetime import date
+    conn = _connect(tmp_path)
+    assert db.is_historical(conn, "src", "16.09.2026", today=date(2026, 9, 19))
+    assert not db.is_historical(conn, "src", "17.09.2026", today=date(2026, 9, 19))
     conn.close()

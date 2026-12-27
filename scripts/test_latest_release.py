@@ -92,7 +92,8 @@ def run_test(model=settings.DEFAULT_MODEL, version=None, interactive=False, list
                 conn.commit()
 
             # Disable initial sync here, including when the feed contained only one release.
-            publisher = Publisher(pager, partial(summaries.process_ai, model=model), model) if pager else None
+            publisher = Publisher(pager, partial(summaries.process_ai, model=model), model,
+                                  allow_historical=True) if pager else None
             service.run_scan_cycle(
                 config={SOURCE: source}, db_path=db_path,
                 feed_loader=lambda *_: SimpleNamespace(entries=[selected]), initialize_empty=False,

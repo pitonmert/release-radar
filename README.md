@@ -83,6 +83,22 @@ This runs an immediate scan on startup, then rescans every `SCAN_INTERVAL_SECOND
 
 On the first run for a given source, release-radar syncs all existing entries with valid IDs into the SQLite database without sending notifications, including feeds with more than 50 entries. Subsequent runs process only unseen entries. An entry is marked seen after successful Telegram delivery; failed summaries or deliveries are retried on a later scan. Edits to an already-seen entry with the same ID do not trigger another notification.
 
+Each source keeps a fixed UTC tracking-start date in SQLite. Existing databases derive it
+from that source's earliest `seen_at`; new sources use the first scan date. Unseen entries
+published before this boundary are recorded silently without Gemini or Telegram calls.
+Historical pending releases are suppressed with an explicit reason; their cached content
+and message history remain intact. The boundary survives restarts and does not advance
+on later scans. Only today and the previous two UTC calendar days are eligible.
+If publication is missing, the feed update date is used for filtering only. Undated entries
+remain eligible. A local language check holds suspected English prose without another Gemini call. Explicit replay tests can still send historical releases.
+
+The paginated service allows at most three summary-generation attempts per release and
+model, persisted across restarts. After that, the release is held for manual review rather
+than consuming more quota. Cached Telegram-delivery retries do not regenerate summaries.
+Gemini HTTP 429 pauses generation for one hour; HTTP 503 pauses it for five minutes.
+These cooldowns persist across restarts, and the Gemini client's immediate automatic
+retries are disabled. Real new summaries still consume Gemini quota.
+
 Useful commands:
 
 ```bash

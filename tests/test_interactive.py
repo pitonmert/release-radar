@@ -45,6 +45,10 @@ class FakeTelegram:
 def system(tmp_path):
     client = FakeTelegram()
     menu = Pager(client, str(tmp_path / "test.db"), SOURCES)
+    with closing(db.get_connection(menu.db_path)) as conn:
+        conn.executemany("INSERT INTO source_state VALUES (?, '2026-09-01')",
+                         [(source,) for source in SOURCES])
+        conn.commit()
     calls = []
 
     def summarize(text):
@@ -113,6 +117,85 @@ def test_failed_summary_is_not_notified_or_regenerated_twice_in_one_cycle(system
     system.publisher.summarizer = lambda _: ReleaseSummary("OK")
     system.publisher.retry_pending()
     assert release(system)["notified"] == 1
+
+
+@pytest.mark.parametrize("cached", [False, True])
+def test_historical_pending_release_is_suppressed_without_ai_or_delivery(system, cached):
+    old = {**update(), "published_date": "14.07.2026"}
+    with closing(db.get_connection(system.menu.db_path)) as conn:
+        saved = db.save_release(conn, SOURCES[2], old)
+        if cached:
+            db.save_summary(conn, saved["id"], "test-model", {}, ["Cached old page"])
+    system.publisher.retry_pending()
+    system.publisher.retry_pending()
+    with closing(db.get_connection(system.menu.db_path)) as conn:
+        assert db.get_seen_guids(conn, SOURCES[2]) == {"one"}
+        assert conn.execute("SELECT release_id FROM suppressed_releases").fetchone()[0] == saved["id"]
+        assert db.get_release(conn, saved["id"])["notified"] == 0
+        assert conn.execute("SELECT count(*) FROM bot_messages").fetchone()[0] == 0
+    assert not system.calls and not system.client.sent
+
+
+def test_historical_feed_entries_are_seen_but_new_and_undated_entries_are_sent(system):
+    source = SOURCES[2]
+    with closing(db.get_connection(system.menu.db_path)) as conn:
+        db.mark_seen(conn, source, ["baseline"])
+    entries = [
+        {"id": guid, "title": guid, "summary": "Details", "link": "https://example.com",
+         **({"published_parsed": (2026, month, day, 0, 0, 0, 0, 0, 0)} if month else {})}
+        for guid, month, day in [("old", 7, 14), ("same-day", 9, 17), ("new", 9, 19), ("undated", 0, 0)]
+    ]
+    for _ in range(2):
+        service.run_scan_cycle(config={source: {"rss": "x", "type": "rss"}},
+                               db_path=system.menu.db_path, publisher=system.publisher,
+                               feed_loader=lambda *_: SimpleNamespace(entries=entries))
+    assert len(system.calls) == len(system.client.sent) == 3
+    assert not any("Title: old" in text for text in system.calls)
+    with closing(db.get_connection(system.menu.db_path)) as conn:
+        assert db.get_seen_guids(conn, source) == {"baseline", "old", "same-day", "new", "undated"}
+
+
+def test_repeated_invalid_summaries_stop_after_three_attempts_across_restarts(system):
+    system.publisher.summarizer = lambda text: system.calls.append(text)
+    system.publisher(SOURCES[0], update())
+    for _ in range(5):
+        system.publisher = Publisher(system.menu, system.publisher.summarizer, "test-model")
+        system.publisher.retry_pending()
+    assert len(system.calls) == 3
+    assert not system.client.sent
+    assert release(system)["notified"] == 0
+
+
+def test_rate_limit_pauses_ai_across_restarts_but_cached_delivery_still_retries(system, monkeypatch):
+    from release_radar.summarizer import SummaryDeferred
+
+    clock = [1000.0]
+    monkeypatch.setattr("release_radar.publisher.time.time", lambda: clock[0])
+    system.client.fail_send = True
+    system.publisher(SOURCES[0], update("cached"))
+
+    def rate_limited(text):
+        system.calls.append(text)
+        raise SummaryDeferred(429, 3600)
+
+    system.publisher.summarizer = rate_limited
+    system.publisher(SOURCES[0], update("limited"))
+    system.publisher(SOURCES[0], update("other"))
+    assert len(system.calls) == 2
+    system.client.fail_send = False
+    restored = Publisher(system.menu, rate_limited, "test-model")
+    restored.retry_pending()
+    assert len(system.client.sent) == 1
+    assert len(system.calls) == 2
+    clock[0] += 3601
+    restored.retry_pending()
+    assert len(system.calls) == 3
+
+
+def test_explicit_replay_can_send_historical_release(system):
+    publisher = Publisher(system.menu, system.publisher.summarizer, "test-model", allow_historical=True)
+    assert publisher(SOURCES[0], {**update(), "published_date": "14.07.2026"})
+    assert len(system.calls) == len(system.client.sent) == 1
 
 
 def test_restart_preserves_callbacks_cache_and_update_offset(system):
@@ -357,3 +440,23 @@ def test_cleanup_reports_failure_without_leaving_database_open(system, caplog):
     assert "cleanup failed" in caplog.text
     with closing(db.get_connection(system.menu.db_path)) as conn:
         assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+
+@pytest.fixture(autouse=True)
+def freeze_scan_date(monkeypatch):
+    from datetime import date
+    original = db.is_historical
+    monkeypatch.setattr(db, "is_historical", lambda *args, **kw: original(*args, today=kw.get("today", date(2026, 9, 19))))
+
+def test_english_summary_is_held_without_retry(system):
+    from release_radar.summarizer import check_language
+
+    def summarize(text):
+        system.calls.append(text)
+        check_language(ReleaseSummary("Yeni sürüm.", fixes=("Fixed a crash when opening the app.",)))
+
+    system.publisher.summarizer = summarize
+    system.publisher(SOURCES[0], update())
+    system.publisher.retry_pending()
+    assert len(system.calls) == 1
+    assert not system.client.sent

@@ -35,7 +35,9 @@ def test_client_is_created_from_loaded_configuration_and_reused(monkeypatch):
                         lambda **kw: constructed.append(kw) or client)
     assert summaries.process_ai("Source") is not None
     assert summaries.process_ai("Source") is not None
-    assert constructed == [{"api_key": "test-key"}]
+    assert len(constructed) == 1
+    assert constructed[0]["api_key"] == "test-key"
+    assert constructed[0]["http_options"].retry_options.attempts == 1
 
 
 def test_process_ai_uses_schema_and_preserves_code(monkeypatch):
@@ -106,13 +108,13 @@ def test_short_claude_release_keeps_context_through_delivery_rendering(monkeypat
     assert change in visible
     assert "<pre>" not in message.text
     assert "Komut / kod örneği" not in message.text
-    prompt = calls[0]["contents"]
+    prompt = calls[0]["config"].system_instruction
     for rule in (
         "tüm anlamını çevir", "ücretlendirmeyi, uyarıları", "kodu açıklamasından ayırma",
         "Kısa duyurularda alanı atla", "her kaynak maddesini çıktıyla karşılaştır",
     ):
         assert rule in prompt
-    assert source in prompt
+    assert calls[0]["contents"] == source
 
 
 @pytest.mark.parametrize("in_source", [True, False])
@@ -136,7 +138,8 @@ def test_prompt_is_release_neutral_and_preserves_causal_relationships(monkeypatc
         "critical": [], "features": ["Örnek çıktı"], "fixes": [], "changes": [],
     }))
     assert summaries.process_ai(source) is not None
-    instructions, supplied_source = calls[0]["contents"].split("Metin:\n", 1)
+    instructions = calls[0]["config"].system_instruction
+    supplied_source = calls[0]["contents"]
     assert supplied_source == source
     for specific in (
         "/status", "SETTING=0", "Sınıflandırıcı ücretlendirme ayrıntıları",
@@ -160,3 +163,30 @@ def test_prompt_is_release_neutral_and_preserves_causal_relationships(monkeypatc
 def test_process_ai_rejects_invalid_or_invented_content(monkeypatch, response):
     _fake_ai(monkeypatch, response)
     assert summaries.process_ai("Original source") is None
+
+
+@pytest.mark.parametrize("code, delay", [(429, 3600), (503, 300)])
+def test_provider_rate_limit_and_unavailability_defer_without_immediate_retry(monkeypatch, code, delay):
+    calls = []
+
+    class APIError(Exception):
+        pass
+
+    def fail(**kwargs):
+        calls.append(kwargs)
+        error = APIError("Provider unavailable")
+        error.code = code
+        raise error
+
+    monkeypatch.setattr(summaries, "ai_client", SimpleNamespace(models=SimpleNamespace(generate_content=fail)))
+    with pytest.raises(summaries.SummaryDeferred) as deferred:
+        summaries.process_ai("Source")
+    assert deferred.value.seconds == delay
+    assert len(calls) == 1
+
+
+def test_turkish_text_with_relative_link():
+    summaries.check_language(summaries.ReleaseSummary(
+        "Aynı ChatGPT konuşmasında soru sorabilir, dosya oluşturabilir ve web üzerinde "
+        "işlem yapabilirsiniz. [yenilikleri inceleyin](/codex/whats-new/chat-and-work)"
+    ))

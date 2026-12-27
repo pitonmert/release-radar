@@ -120,6 +120,8 @@ def test_second_cycle_does_not_renotify_same_entry(monkeypatch, tmp_path, source
 def _seed_history(tmp_path):
     conn = db.get_connection(db_path=str(tmp_path / "test.db"))
     db.mark_seen(conn, "TestSource", ["old-1"])
+    conn.execute("UPDATE seen_entries SET seen_at='2026-09-01 00:00:00'")
+    conn.commit()
     conn.close()
 
 
@@ -330,3 +332,10 @@ def test_render_failure_does_not_block_other_entries(monkeypatch, tmp_path):
     assert len(calls) == 1
     assert "new-1" not in _seen_guids(tmp_path)
     assert "new-2" in _seen_guids(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def freeze_scan_date(monkeypatch):
+    from datetime import date
+    original = db.is_historical
+    monkeypatch.setattr(db, "is_historical", lambda *args, **kw: original(*args, today=kw.get("today", date(2026, 9, 18))))
