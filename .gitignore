@@ -25,3 +25,9 @@ data/
 
 # OS files
 .DS_Store
+
+# iOS
+xcuserdata/
+*.p8
+*.xcarchive
+*.ipa

@@ -1,0 +1,61 @@
+{
+  "default-configuration": "Release",
+  "configurations": [
+    "Debug",
+    "Release",
+  ],
+  "localizations": {
+    "development": "tr",
+  },
+  "files": [
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        { "path": "<PRODUCTS>/ReleaseRadar.app", "id": "17926A2830B47D5400FFFFFF", "type": "wrapper.application", "index": false },
+      ],
+    },
+    { "kind": "folder", "path": "ReleaseRadar", "target-membership": [ "ReleaseRadar" ] },
+    { "path": "ReleaseRadar.entitlements" },
+  ],
+  "targets": [
+    {
+      "name": "ReleaseRadar",
+      "id": "17926A2730B47D5400FFFFFF",
+      "product": "Products/ReleaseRadar.app",
+      "product-type": "application",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "CODE_SIGN_ENTITLEMENTS": "ReleaseRadar.entitlements",
+        "CODE_SIGN_STYLE": "Automatic",
+        "CURRENT_PROJECT_VERSION": "2",
+        "DEVELOPMENT_TEAM": "QQTRYBXLSV",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "Info.plist",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Release Radar",
+        "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
+        "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
+        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
+        "MARKETING_VERSION": "0.1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.pitonmert.releaseradar",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PUSH_ENV": "production",
+        "RADAR_API": "https://radar.pitonmert.com",
+      },
+    },
+  ],
+  "build-settings": {
+    "ALWAYS_SEARCH_USER_PATHS": "NO",
+    "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
+    "SDKROOT": "iphoneos",
+    "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
+    "SWIFT_VERSION": "6.0",
+    "TARGETED_DEVICE_FAMILY": "1",
+  },
+  "last-upgrade": "27.3",
+}
